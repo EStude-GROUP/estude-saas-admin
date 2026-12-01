@@ -94,6 +94,7 @@ export type Subscription = {
 };
 export type Settings = {
   logoDataUrl?: string;
+  coverDataUrl?: string;
   displayName: string;
   primaryColor: string;
   timezone: string;
@@ -150,6 +151,7 @@ export type TenantUpdate = {
   profile?: Omit<TenantProfile, "revision"> & { expectedRevision: number };
   settings?: Pick<Settings, "displayName" | "primaryColor"> & {
     logoDataUrl?: string;
+    coverDataUrl?: string;
     expectedRevision: number;
   };
   subscription?: Pick<Subscription, "planId" | "status"> & {

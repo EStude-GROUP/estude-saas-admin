@@ -43,6 +43,29 @@ type Snapshot = {
   usage: Usage[];
   quota: TenantQuota;
 };
+
+// Covers are camera photos; shrink them in the browser so the settings request
+// stays small. The API re-encodes again and enforces its own limits.
+const COVER_MAX_SIDE = 1600;
+async function coverDataUrl(file: File) {
+  let bitmap: ImageBitmap;
+  try { bitmap = await createImageBitmap(file); }
+  catch { throw new Error("Không đọc được ảnh bìa."); }
+  const scale = Math.min(1, COVER_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Trình duyệt không xử lý được ảnh bìa.");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const data = canvas.toDataURL("image/jpeg", 0.82);
+  if (!data.startsWith("data:image/jpeg;base64,") || data.length > 1_400_000)
+    throw new Error("Ảnh bìa quá lớn sau khi nén. Hãy chọn ảnh khác.");
+  return data;
+}
 export function TenantPanel({
   id,
   plans,
@@ -56,6 +79,7 @@ export function TenantPanel({
 }) {
   const formId = useId();
   const logoInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
   const [saved, setSaved] = useState<Snapshot | null>(null);
   const [profile, setProfile] = useState<TenantProfile | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -127,7 +151,8 @@ export function TenantPanel({
     !!saved &&
     (settings.displayName !== saved.settings.displayName ||
       settings.primaryColor !== saved.settings.primaryColor ||
-      (settings.logoDataUrl ?? "") !== (saved.settings.logoDataUrl ?? ""));
+      (settings.logoDataUrl ?? "") !== (saved.settings.logoDataUrl ?? "") ||
+      (settings.coverDataUrl ?? "") !== (saved.settings.coverDataUrl ?? ""));
   const subDirty =
     !!sub &&
     !!saved &&
@@ -159,6 +184,19 @@ export function TenantPanel({
         reader.readAsDataURL(file);
       });
       setSettings((current) => current ? { ...current, logoDataUrl: data } : current);
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setBusy(false); }
+  }
+  async function selectCover(file?: File) {
+    if (!file || busy || !settings) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024 || file.size === 0) {
+      setError("Chọn ảnh bìa PNG, JPG hoặc WebP, tối đa 10 MB.");
+      return;
+    }
+    setBusy(true); setError(""); setSuccess("");
+    try {
+      const data = await coverDataUrl(file);
+      setSettings((current) => current ? { ...current, coverDataUrl: data } : current);
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
   }
@@ -205,6 +243,7 @@ export function TenantPanel({
         primaryColor: settings.primaryColor,
         expectedRevision: saved.settings.revision,
         ...((settings.logoDataUrl ?? "") !== (saved.settings.logoDataUrl ?? "") ? {logoDataUrl: settings.logoDataUrl ?? ""} : {}),
+        ...((settings.coverDataUrl ?? "") !== (saved.settings.coverDataUrl ?? "") ? {coverDataUrl: settings.coverDataUrl ?? ""} : {}),
       };
     if (subDirty)
       changes.subscription = {
@@ -504,6 +543,34 @@ export function TenantPanel({
                         {settings.logoDataUrl ? "Thay logo" : "Tải logo lên"}
                       </button>
                       {settings.logoDataUrl ? <button type="button" className="text-sm font-semibold text-rose-700" onClick={() => setSettings({ ...settings, logoDataUrl: "" })}>Gỡ logo</button> : null}
+                    </div>
+                  </div>
+                </Field>
+                <Field label="Ảnh bìa trường" hint="Hiện phía sau phần đầu trang đăng nhập. Ảnh ngang, tự thu nhỏ còn tối đa 1600px.">
+                  <div className="space-y-3">
+                    {settings.coverDataUrl ? <Image unoptimized src={settings.coverDataUrl} alt="Ảnh bìa trường" width={320} height={160} className="aspect-[2/1] w-full max-w-sm rounded-xl border border-slate-200 object-cover" /> : <div className="grid aspect-[2/1] w-full max-w-sm place-items-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">Chưa có ảnh bìa</div>}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <input
+                        ref={coverInput}
+                        type="file"
+                        aria-label="Chọn ảnh bìa trường"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          void selectCover(file);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className={secondaryClass}
+                        onClick={() => coverInput.current?.click()}
+                      >
+                        <Upload className="size-4" aria-hidden="true" />
+                        {settings.coverDataUrl ? "Thay ảnh bìa" : "Tải ảnh bìa lên"}
+                      </button>
+                      {settings.coverDataUrl ? <button type="button" className="text-sm font-semibold text-rose-700" onClick={() => setSettings({ ...settings, coverDataUrl: "" })}>Gỡ ảnh bìa</button> : null}
                     </div>
                   </div>
                 </Field>
