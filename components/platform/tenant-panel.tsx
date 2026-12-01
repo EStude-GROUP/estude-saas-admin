@@ -44,6 +44,9 @@ type Snapshot = {
   quota: TenantQuota;
 };
 
+// Public contact details and the sign-in ticker; only changed ones are sent.
+const CONTACT_FIELDS = ["address", "phone", "loginNotice"] as const;
+
 // Covers are camera photos; shrink them in the browser so the settings request
 // stays small. The API re-encodes again and enforces its own limits.
 const COVER_MAX_SIDE = 1600;
@@ -152,7 +155,8 @@ export function TenantPanel({
     (settings.displayName !== saved.settings.displayName ||
       settings.primaryColor !== saved.settings.primaryColor ||
       (settings.logoDataUrl ?? "") !== (saved.settings.logoDataUrl ?? "") ||
-      (settings.coverDataUrl ?? "") !== (saved.settings.coverDataUrl ?? ""));
+      (settings.coverDataUrl ?? "") !== (saved.settings.coverDataUrl ?? "") ||
+      CONTACT_FIELDS.some((key) => (settings[key] ?? "") !== (saved.settings[key] ?? "")));
   const subDirty =
     !!sub &&
     !!saved &&
@@ -244,6 +248,7 @@ export function TenantPanel({
         expectedRevision: saved.settings.revision,
         ...((settings.logoDataUrl ?? "") !== (saved.settings.logoDataUrl ?? "") ? {logoDataUrl: settings.logoDataUrl ?? ""} : {}),
         ...((settings.coverDataUrl ?? "") !== (saved.settings.coverDataUrl ?? "") ? {coverDataUrl: settings.coverDataUrl ?? ""} : {}),
+        ...Object.fromEntries(CONTACT_FIELDS.filter((key) => (settings[key] ?? "") !== (saved.settings[key] ?? "")).map((key) => [key, (settings[key] ?? "").trim()])),
       };
     if (subDirty)
       changes.subscription = {
@@ -573,6 +578,37 @@ export function TenantPanel({
                       {settings.coverDataUrl ? <button type="button" className="text-sm font-semibold text-rose-700" onClick={() => setSettings({ ...settings, coverDataUrl: "" })}>Gỡ ảnh bìa</button> : null}
                     </div>
                   </div>
+                </Field>
+                <Field label="Địa chỉ" hint="Hiện ở trang đăng nhập giáo viên, học sinh, phụ huynh.">
+                  <input
+                    value={settings.address ?? ""}
+                    onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                    maxLength={255}
+                    placeholder="VD: 12 Lê Lợi, Quy Nhơn, Gia Lai"
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="Số điện thoại">
+                  <input
+                    type="tel"
+                    value={settings.phone ?? ""}
+                    onChange={(e) => setSettings({ ...settings, phone: e.target.value })}
+                    maxLength={30}
+                    pattern="[0-9+()\-. ]*"
+                    title="Chỉ gồm số, dấu cách và + ( ) - ."
+                    placeholder="VD: 0256 3822 123"
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="Thông báo trang đăng nhập" hint="Chạy liên tục ở cuối trang đăng nhập. Để trống để ẩn. Tối đa 500 ký tự.">
+                  <textarea
+                    value={settings.loginNotice ?? ""}
+                    onChange={(e) => setSettings({ ...settings, loginNotice: e.target.value })}
+                    maxLength={500}
+                    rows={3}
+                    placeholder="VD: Học sinh nghỉ lễ Quốc khánh từ 1/9 đến hết 2/9."
+                    className={inputClass}
+                  />
                 </Field>
                 <Field label="Màu thương hiệu">
                   <input
