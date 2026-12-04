@@ -47,6 +47,31 @@ export type RevenueReport = {
   byKind: RevenueGroup[];
   topSchools: RevenueGroup[];
 };
+export type BackupEntry = {
+  name: string;
+  versionId?: string;
+  current: boolean;
+  kind: "database" | "roles" | "other";
+  size: number;
+  createdAt: string;
+  mode?: "COMPLIANCE" | "GOVERNANCE";
+  retainUntil?: string;
+};
+export type BackupReport = {
+  configured: boolean;
+  bucket?: string;
+  objectLock?: string;
+  versioning?: string;
+  defaultMode?: string;
+  defaultValidity?: string;
+  protected: boolean;
+  latestDatabase?: string;
+  stale: boolean;
+  staleAfterHours: number;
+  databaseCount: number;
+  totalBytes: number;
+  backups: BackupEntry[];
+};
 export type Overview = {
   total: number;
   active: number;
@@ -506,6 +531,7 @@ export const platformApi = {
     request<{ queued: boolean }>(`/billing/contracts/${encodeURIComponent(id)}/resend`, "POST"),
   terminateContract: (id: string, reason: string) =>
     request<{ terminated: boolean }>(`/billing/contracts/${encodeURIComponent(id)}/terminate`, "POST", { reason }),
+  backups: () => get<BackupReport>("/backups"),
   billingOrder: (code: number) => get<BillingOrder>(`/billing/orders/${code}`),
   reconcileBillingOrder: (code: number) =>
     request<BillingOrder>(`/billing/orders/${code}/reconcile`, "POST"),

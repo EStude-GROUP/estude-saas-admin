@@ -32,6 +32,7 @@ import {
   CircleHelp,
   TrendingUp,
   FileText,
+  DatabaseBackup,
 } from "lucide-react";
 import {
   platformApi,
@@ -53,6 +54,7 @@ import { AdminAccountsPanel } from "./admin-accounts-panel";
 import { BillingOrdersPanel } from "./billing-orders-panel";
 import { RevenuePanel } from "./revenue-panel";
 import { ContractsPanel } from "./contracts-panel";
+import { BackupsPanel } from "./backups-panel";
 import { PlanCard, sortPlans } from "./plan-card";
 import { OverviewPanel } from "./overview-panel";
 import { CustomSelect } from "@/components/ui/custom-select";
@@ -681,6 +683,7 @@ const tabs = [
   { id: "orders", name: "Đơn thanh toán", icon: ListChecks },
   { id: "contracts", name: "Hợp đồng", icon: FileText },
   { id: "revenue", name: "Báo cáo doanh thu", icon: TrendingUp },
+  { id: "backups", name: "Sao lưu", icon: DatabaseBackup },
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
 const expiredSessionMessage =
@@ -1418,6 +1421,7 @@ export function PlatformConsole() {
           {tab === "orders" && <BillingOrdersPanel />}
           {tab === "contracts" && <ContractsPanel />}
           {tab === "revenue" && <RevenuePanel />}
+          {tab === "backups" && <BackupsPanel />}
         </main>
       </div>
       {pendingNavigation && (

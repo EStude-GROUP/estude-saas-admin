@@ -231,6 +231,7 @@ function consoleModule(api, components = {}) {
       "./admin-accounts-panel": { AdminAccountsPanel: () => null },
       "./billing-orders-panel": { BillingOrdersPanel: () => null },
       "./revenue-panel": { RevenuePanel: () => null },
+      "./backups-panel": { BackupsPanel: () => null },
       "./plan-card": planCardModule(),
       "./overview-panel": { OverviewPanel: () => null },
       "./contracts-panel": { ContractsPanel: () => null },
