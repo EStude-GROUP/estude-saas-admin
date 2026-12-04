@@ -58,7 +58,8 @@ import { BackupsPanel } from "./backups-panel";
 import { PlanCard, sortPlans } from "./plan-card";
 import { OverviewPanel } from "./overview-panel";
 import { CustomSelect } from "@/components/ui/custom-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@/components/ui/data-table";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableLoadingBarRow } from "@/components/ui/data-table";
+import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 import { previewTenantDomains } from "@/lib/tenant-domains";
 import {
@@ -712,10 +713,10 @@ function SortableTh({
       <button
         type="button"
         onClick={() => onSort(sortKey)}
-        className={`inline-flex items-center gap-1.5 rounded font-medium hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${active ? "text-blue-700" : ""}`}
+        className="inline-flex items-center gap-1.5 rounded font-bold uppercase tracking-wide text-white hover:text-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
         {label}
-        <Icon size={13} aria-hidden="true" />
+        <Icon size={13} aria-hidden="true" className={active ? "" : "opacity-60"} />
       </button>
     </TableHead>
   );
@@ -792,6 +793,7 @@ export function PlatformConsole() {
     [query, setQuery] = useState(""),
     [status, setStatus] = useState(""),
     [page, setPage] = useState(0),
+    [pageSize, setPageSize] = useState(20),
     [sort, setSort] = useState<TenantSort>({ key: "createdAt", order: "desc" });
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -864,7 +866,7 @@ export function PlatformConsole() {
     try {
       const [summary, directory, packages] = await Promise.allSettled([
         platformApi.overview(),
-        platformApi.tenants(query, status, page, sort),
+        platformApi.tenants(query, status, page, sort, pageSize),
         platformApi.plans(),
       ]);
       if (sequence !== loadSequence.current) return;
@@ -888,7 +890,7 @@ export function PlatformConsole() {
       } else setPlansError(errorText(packages.reason));
       if (directory.status === "fulfilled") {
         setDirectoryError("");
-        const validPage = tenantPage(directory.value.total, page);
+        const validPage = tenantPage(directory.value.total, page, pageSize);
         if (validPage !== page) {
           setPage(validPage);
           return;
@@ -912,7 +914,7 @@ export function PlatformConsole() {
     } finally {
       if (sequence === loadSequence.current) setBusy(false);
     }
-  }, [query, status, page, sort, clearSession]);
+  }, [query, status, page, pageSize, sort, clearSession]);
   useEffect(() => {
     if (operator) void load();
   }, [operator, load]);
@@ -1134,7 +1136,7 @@ export function PlatformConsole() {
             />
           )}
           {tab === "tenants" && (
-            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20">
+            <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-3">
                 <h2 className="font-bold">
                   Danh sách trường{" "}
@@ -1238,10 +1240,11 @@ export function PlatformConsole() {
                     </article>
                   ))}
                 </div>
-                <TableScrollArea className="table-scroll hidden sm:block" aria-label="Danh sách trường học">
+                <TableScrollArea className="table-scroll hidden min-h-0 shrink sm:block" aria-label="Danh sách trường học">
                   <Table className="min-w-[1500px]">
-                    <TableHeader className="normal-case tracking-normal">
+                    <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
                       <tr>
+                        <TableHead className="w-14 text-center">#</TableHead>
                         <SortableTh label="Trường học" sortKey="name" sort={sort} onSort={changeSort} className="min-w-[300px]" />
                         <TableHead>Mã trường</TableHead>
                         <SortableTh label="Gói dịch vụ" sortKey="plan" sort={sort} onSort={changeSort} />
@@ -1254,9 +1257,22 @@ export function PlatformConsole() {
                       </tr>
                     </TableHeader>
                     <TableBody>
-                      {tenants.map((tenant) => (
-                        <tr key={tenant.id} className="hover:bg-slate-50/60">
-                          <TableCell className="min-w-[300px] px-4 py-3 font-semibold">
+                      {busy ? <TableLoadingBarRow colSpan={10} /> : null}
+                      {!busy && tenants.length === 0 ? (
+                        <TableEmptyRow
+                          colSpan={10}
+                          message={
+                            directoryError
+                              ? "Chưa tải được danh sách trường. Thử làm mới để tải lại dữ liệu."
+                              : query || status
+                                ? "Không tìm thấy trường phù hợp. Thử tên khác hoặc xóa bộ lọc."
+                                : "Chưa có trường nào. Bấm Tạo trường để bắt đầu."
+                          }
+                        />
+                      ) : tenants.map((tenant, index) => (
+                        <tr key={tenant.id} className="transition hover:bg-slate-50/70">
+                          <TableCell className="text-center text-xs text-slate-400">{page * pageSize + index + 1}</TableCell>
+                          <TableCell className="min-w-[300px] px-4 py-3 font-bold text-slate-900">
                             <div className="flex items-center gap-3">
                               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                                 <Building2 size={19} />
@@ -1265,7 +1281,7 @@ export function PlatformConsole() {
                             </div>
                           </TableCell>
                           <TableCell className="whitespace-nowrap px-4 py-3 text-slate-500">
-                            <span className="rounded-md bg-slate-50 px-2 py-1 font-mono text-xs">
+                            <span className="font-mono text-xs font-semibold text-brand-700">
                               {tenant.slug}
                             </span>
                           </TableCell>
@@ -1310,8 +1326,9 @@ export function PlatformConsole() {
                     </TableBody>
                   </Table>
                 </TableScrollArea>
-                {!tenants.length &&
-                  (busy ? (
+                {!tenants.length && (
+                  <div className="sm:hidden">
+                  {busy ? (
                     <PanelLoading label="Đang tải danh sách trường…" />
                   ) : (
                     <EmptyState
@@ -1340,34 +1357,25 @@ export function PlatformConsole() {
                         </button>
                       )}
                     </EmptyState>
-                  ))}
+                  )}
+                  </div>
+                )}
               </div>
-              <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
-                <span>
-                  {total > 0
-                    ? `${page * 20 + 1}–${Math.min((page + 1) * 20, total)} / ${amount(total)} trường`
-                    : "0 trường"}
-                  <span className="ml-3 hidden sm:inline">
-                    Trang {page + 1} / {Math.max(1, Math.ceil(total / 20))}
-                  </span>
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    className={secondaryClass}
-                    disabled={page === 0 || busy}
-                    onClick={() => setPage((p) => p - 1)}
-                  >
-                    Trước
-                  </button>
-                  <button
-                    className={secondaryClass}
-                    disabled={(page + 1) * 20 >= total || busy}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Sau
-                  </button>
-                </div>
-              </div>
+              <DataTableFooter
+                className="shrink-0 bg-white"
+                rowCount={tenants.length}
+                totalItems={total}
+                itemLabel="trường"
+                page={page + 1}
+                totalPages={Math.max(1, Math.ceil(total / pageSize))}
+                pageSize={pageSize}
+                disabled={busy}
+                onPageChange={(next) => setPage(next - 1)}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(0);
+                }}
+              />
             </section>
           )}
           {tab === "plans" && (

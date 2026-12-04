@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Download, FileText, FileWarning, Mail, RefreshCw, Send, ShieldCheck, Timer } from "lucide-react";
 import {
   contractPageSize,
@@ -12,11 +12,11 @@ import {
 } from "@/lib/platform-api";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@/components/ui/data-table";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableLoadingBarRow } from "@/components/ui/data-table";
+import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 import {
   Badge,
-  EmptyState,
   Modal,
   Notice,
   PanelLoading,
@@ -198,6 +198,7 @@ export function ContractsPanel() {
   const [status, setStatus] = useState("");
   const [email, setEmail] = useState("");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(contractPageSize);
   const [rows, setRows] = useState<ContractView[]>([]);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<ContractSummary | null>(null);
@@ -205,23 +206,30 @@ export function ContractsPanel() {
   const [error, setError] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
 
+  const sequence = useRef(0);
   const load = useCallback(async () => {
+    const current = ++sequence.current;
     setBusy(true);
     setError("");
     try {
       const [list, stats] = await Promise.all([
-        platformApi.contracts({ q: query, status, email, page }),
+        platformApi.contracts({ q: query, status, email, page, pageSize }),
         platformApi.contractSummary().catch(() => null),
       ]);
+      if (current !== sequence.current) return;
+      if (page > 0 && list.total <= page * pageSize) {
+        setPage(Math.max(0, Math.ceil(list.total / pageSize) - 1));
+        return;
+      }
       setRows(list.data);
       setTotal(list.total);
       if (stats) setSummary(stats);
     } catch (e) {
-      setError(errorText(e));
+      if (current === sequence.current) setError(errorText(e));
     } finally {
-      setBusy(false);
+      if (current === sequence.current) setBusy(false);
     }
-  }, [query, status, email, page]);
+  }, [query, status, email, page, pageSize]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -237,7 +245,7 @@ export function ContractsPanel() {
       </div>
 
       {error && <Notice>{error}</Notice>}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20" aria-busy={busy}>
+      <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card" aria-busy={busy}>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-3">
           <h2 className="font-bold">
             Danh sách hợp đồng
@@ -292,31 +300,39 @@ export function ContractsPanel() {
             </button>
           </div>
         </div>
-        {rows.length > 0 && (
-          <TableScrollArea className="table-scroll" aria-label="Danh sách hợp đồng">
-            <Table className="min-w-[68rem]">
-              <TableHeader className="normal-case tracking-normal">
-                <tr>
-                  <TableHead>Số hợp đồng</TableHead>
-                  <TableHead>Khách hàng</TableHead>
-                  <TableHead>Trường học</TableHead>
-                  <TableHead>Gói</TableHead>
-                  <TableHead className="text-right">Giá trị</TableHead>
-                  <TableHead>Thời hạn</TableHead>
-                  <TableHead>Trạng thái</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Thao tác</TableHead>
-                </tr>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50/60">
+        <TableScrollArea className="min-h-0 shrink" aria-label="Danh sách hợp đồng">
+          <Table className="min-w-[72rem]">
+            <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
+              <tr>
+                <TableHead className="w-14 text-center">#</TableHead>
+                <TableHead>Số hợp đồng</TableHead>
+                <TableHead>Khách hàng</TableHead>
+                <TableHead>Trường học</TableHead>
+                <TableHead>Gói</TableHead>
+                <TableHead className="text-right">Giá trị</TableHead>
+                <TableHead>Thời hạn</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Thao tác</TableHead>
+              </tr>
+            </TableHeader>
+            <TableBody>
+              {busy ? <TableLoadingBarRow colSpan={10} /> : null}
+              {!busy && rows.length === 0 ? (
+                <TableEmptyRow
+                  colSpan={10}
+                  message={error ? "Chưa tải được danh sách hợp đồng." : filtered ? "Không có hợp đồng phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc." : "Chưa có hợp đồng nào. Hợp đồng được lập tự động khi khách hàng thanh toán thành công."}
+                />
+              ) : (
+                  rows.map((row, index) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <TableCell className="text-center text-xs text-slate-400">{page * pageSize + index + 1}</TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <span className="rounded-md bg-slate-50 px-2 py-1 font-mono text-xs">{row.number}</span>
+                      <span className="font-mono text-xs font-semibold text-brand-700">{row.number}</span>
                       <span className="mt-1 block text-xs text-slate-500">{kindLabel[row.kind]}</span>
                     </TableCell>
                     <TableCell>
-                      <span className="block font-semibold">{row.customerName}</span>
+                      <span className="block font-bold text-slate-900">{row.customerName}</span>
                       <span className="block text-xs text-slate-500">{row.customerEmail}</span>
                     </TableCell>
                     <TableCell>{row.schoolName ?? <span className="text-slate-400">Chưa thiết lập</span>}</TableCell>
@@ -332,26 +348,26 @@ export function ContractsPanel() {
                       </div>
                     </TableCell>
                   </tr>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollArea>
-        )}
-        {!rows.length && (busy ? (
-          <PanelLoading label="Đang tải hợp đồng…" />
-        ) : (
-          <EmptyState
-            title={error ? "Chưa tải được danh sách hợp đồng" : filtered ? "Không có hợp đồng phù hợp" : "Chưa có hợp đồng nào"}
-            description={filtered ? "Thử đổi từ khóa hoặc bỏ bộ lọc." : "Hợp đồng được lập tự động và gửi qua email ngay khi khách hàng thanh toán thành công."}
-          />
-        ))}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
-          <span>{total ? `Hiển thị ${page * contractPageSize + 1}–${Math.min((page + 1) * contractPageSize, total)} / ${total} hợp đồng` : "0 hợp đồng"}</span>
-          <div className="flex gap-2">
-            <button type="button" className={secondaryClass} disabled={page === 0 || busy} onClick={() => setPage((value) => value - 1)}>Trước</button>
-            <button type="button" className={secondaryClass} disabled={(page + 1) * contractPageSize >= total || busy} onClick={() => setPage((value) => value + 1)}>Sau</button>
-          </div>
-        </div>
+                ))
+                )}
+            </TableBody>
+          </Table>
+        </TableScrollArea>
+        <DataTableFooter
+          className="shrink-0 bg-white"
+          rowCount={rows.length}
+          totalItems={total}
+          itemLabel="hợp đồng"
+          page={page + 1}
+          totalPages={Math.max(1, Math.ceil(total / pageSize))}
+          pageSize={pageSize}
+          disabled={busy}
+          onPageChange={(next) => setPage(next - 1)}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(0);
+          }}
+        />
       </div>
       {opened && <ContractDialog id={opened} close={() => setOpened(null)} changed={() => void load()} />}
     </section>

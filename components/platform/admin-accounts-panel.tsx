@@ -16,14 +16,14 @@ import {
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { CustomSelect } from "@/components/ui/custom-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@/components/ui/data-table";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableLoadingBarRow } from "@/components/ui/data-table";
+import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
 import { TenantAdminPasswordPanel } from "./tenant-admin-password-panel";
 import {
   Badge,
   DiscardChangesDialog,
-  EmptyState,
   Field,
   Modal,
   Notice,
@@ -33,7 +33,7 @@ import {
   errorText,
   inputClass,
   primaryClass,
-  secondaryClass, PanelLoading } from "./console-ui";
+  secondaryClass } from "./console-ui";
 
 type Action =
   | { kind: "password" | "status"; account: AdminDirectoryAccount }
@@ -65,6 +65,7 @@ export function AdminAccountsPanel({
   const [schoolError, setSchoolError] = useState("");
   const [schoolsLoading, setSchoolsLoading] = useState(false);
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -102,10 +103,11 @@ export function AdminAccountsPanel({
         school?.id ?? "",
         status,
         page,
+        pageSize,
       );
       if (current !== sequence.current) return;
-      if (page > 0 && result.total <= page * 20) {
-        setPage(Math.max(0, Math.ceil(result.total / 20) - 1));
+      if (page > 0 && result.total <= page * pageSize) {
+        setPage(Math.max(0, Math.ceil(result.total / pageSize) - 1));
         return;
       }
       setItems(result.items);
@@ -118,7 +120,7 @@ export function AdminAccountsPanel({
     } finally {
       if (current === sequence.current) setLoading(false);
     }
-  }, [page, query, school?.id, status]);
+  }, [page, pageSize, query, school?.id, status]);
   useEffect(() => {
     const guard = sequence;
     void load();
@@ -236,7 +238,7 @@ export function AdminAccountsPanel({
       {success && (
         <SuccessNotice dismiss={() => setSuccess("")}>{success}</SuccessNotice>
       )}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20" aria-busy={loading}>
+      <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card" aria-busy={loading}>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-3">
           <h2 className="font-bold">
             Tài khoản quản trị{" "}
@@ -377,41 +379,37 @@ export function AdminAccountsPanel({
             </Notice>
           </div>
         )}
-        {loading ? (
-          <PanelLoading label="Đang tải tài khoản quản trị…" />
-        ) : items.length === 0 ? (
-          <EmptyState
-            title={
-              loadError
-                ? "Chưa tải được danh sách"
-                : "Chưa có tài khoản phù hợp"
-            }
-            description="Tìm kiếm theo tên đăng nhập, trường hoặc thay đổi bộ lọc."
-          />
-        ) : (
-          <TableScrollArea aria-label="Danh sách tài khoản quản trị">
-            <Table className="min-w-[780px]">
-              <TableHeader className="normal-case tracking-normal">
-                <tr>
-                  {["#", "Họ và tên", "Tên đăng nhập", "Trường học", "Trạng thái", "Thao tác"].map((label) => (
-                    <TableHead key={label}>{label}</TableHead>
-                  ))}
-                </tr>
-              </TableHeader>
-              <TableBody>
-                {items.map((item, index) => (
-                  <tr key={`${item.tenantId}:${item.id}`} className="hover:bg-slate-50/60">
-                    <TableCell className="w-14 text-center text-slate-400">{page * 20 + index + 1}</TableCell>
+        <TableScrollArea className="min-h-0 shrink" aria-label="Danh sách tài khoản quản trị">
+          <Table className="min-w-[780px]">
+            <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
+              <tr>
+                <TableHead className="w-14 text-center">#</TableHead>
+                {["Họ và tên", "Tên đăng nhập", "Trường học", "Trạng thái", "Thao tác"].map((label) => (
+                  <TableHead key={label}>{label}</TableHead>
+                ))}
+              </tr>
+            </TableHeader>
+            <TableBody>
+              {loading ? <TableLoadingBarRow colSpan={6} /> : null}
+              {!loading && items.length === 0 ? (
+                <TableEmptyRow
+                  colSpan={6}
+                  message={loadError ? "Chưa tải được danh sách." : "Chưa có tài khoản phù hợp. Tìm theo tên đăng nhập, trường hoặc đổi bộ lọc."}
+                />
+              ) : (
+                  items.map((item, index) => (
+                  <tr key={`${item.tenantId}:${item.id}`} className="transition hover:bg-slate-50/70">
+                    <TableCell className="text-center text-xs text-slate-400">{page * pageSize + index + 1}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-xs font-bold text-blue-700">
                           {item.fullName.trim().split(/\s+/).slice(-2).map((part) => part.charAt(0)).join("").toUpperCase()}
                         </span>
-                        <span className="font-semibold">{item.fullName}</span>
+                        <span className="font-bold text-slate-900">{item.fullName}</span>
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <span className="rounded-md bg-slate-50 px-2 py-1 font-mono text-xs">{item.accountName}</span>
+                      <span className="font-mono text-xs font-semibold text-brand-700">{item.accountName}</span>
                     </TableCell>
                     <TableCell>
                       <p className="font-medium">{item.schoolName}</p>
@@ -437,39 +435,26 @@ export function AdminAccountsPanel({
                       </div>
                     </TableCell>
                   </tr>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollArea>
-        )}
-        <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
-          <span>
-            {loading
-              ? "Đang tải…"
-              : total
-                ? `Hiển thị ${page * 20 + 1}–${Math.min((page + 1) * 20, total)} / ${total} tài khoản`
-                : "0 tài khoản"}
-          </span>
-          <div className="flex items-center gap-2">
-            <span className="mr-2 text-xs">
-              Trang {page + 1} / {Math.max(1, Math.ceil(total / 20))}
-            </span>
-            <button
-              className={secondaryClass}
-              disabled={loading || page === 0}
-              onClick={() => setPage((value) => value - 1)}
-            >
-              Trước
-            </button>
-            <button
-              className={secondaryClass}
-              disabled={loading || (page + 1) * 20 >= total}
-              onClick={() => setPage((value) => value + 1)}
-            >
-              Tiếp
-            </button>
-          </div>
-        </div>
+                ))
+                )}
+            </TableBody>
+          </Table>
+        </TableScrollArea>
+        <DataTableFooter
+          className="shrink-0 bg-white"
+          rowCount={items.length}
+          totalItems={total}
+          itemLabel="tài khoản"
+          page={page + 1}
+          totalPages={Math.max(1, Math.ceil(total / pageSize))}
+          pageSize={pageSize}
+          disabled={loading}
+          onPageChange={(next) => setPage(next - 1)}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(0);
+          }}
+        />
       </div>
       {action && (
         <Modal

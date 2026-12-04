@@ -32,9 +32,9 @@ test('shows locked backups as healthy and has no destructive actions',async()=>{
   assert.doesNotMatch(text,/Chỉ xem|Hiển thị \d+ bản/);
   assert.match(text,/Compliance/);
   assert.match(text,/41,2 MB/);
-  const labels=root.root.findAllByType('button').map((b)=>b.children.filter((c)=>typeof c==='string').join('').trim());
-  assert.deepEqual(labels,['Làm mới','Trước','Tiếp']);
-  assert.match(text,/Hiển thị 1–1 \/ 1 bản sao lưu/);
+  const labels=root.root.findAllByType('button').map((b)=>b.props['aria-label']??b.children.filter((c)=>typeof c==='string').join('').trim());
+  assert.deepEqual(labels,['Làm mới','Trang trước','1','Trang sau'],'only refresh and page buttons; no download, restore or delete');
+  assert.match(text,/"Tổng cộng ",\{"type":"strong"[^}]*\},"children":\["1"\]\}," ","bản sao lưu"/);
 });
 
 test('warns when the newest locked backup is stale or an entry has no lock',async()=>{
@@ -58,21 +58,17 @@ test('formats byte sizes',()=>{
   assert.equal(bytesText(1536),'1,5 KB');
 });
 
-test('pages through backups twenty at a time like the admin directory',async()=>{
+test('pages through backups with the shared numbered footer',async()=>{
   const row=(n)=>({name:`database-${n}`,versionId:String(n),current:true,kind:'database',size:1,createdAt:'2026-12-04T03:39:22Z',mode:'COMPLIANCE',retainUntil:'2027-01-08T03:39:22Z'});
   const calls=[];
   const {root}=await render((page)=>({...base,total:25,stale:false,latestDatabase:'2026-12-04T03:39:22Z',backups:Array.from({length:page?5:20},(_,i)=>row(page*20+i))}),calls);
-  const button=(label)=>root.root.findAllByType('button').find((b)=>b.children.filter((c)=>typeof c==='string').join('').trim()===label);
-  const pageLabel=()=>root.root.findAll((n)=>n.type==='span'&&n.props.className==='mr-2 text-xs')[0].children.join('');
-  let text=JSON.stringify(root.toJSON());
-  assert.match(text,/Hiển thị 1–20 \/ 25 bản sao lưu/);
-  assert.equal(pageLabel(),'Trang 1 / 2');
-  assert.equal(button('Trước').props.disabled,true);
-  await act(async()=>{button('Tiếp').props.onClick();});
-  text=JSON.stringify(root.toJSON());
+  const byLabel=(label)=>root.root.findAll((n)=>n.type==='button'&&(n.props['aria-label']===label||n.children.join('')===label))[0];
+  assert.equal(byLabel('Trang trước').props.disabled,true);
+  assert.equal(byLabel('1').props['aria-current'],'page');
+  await act(async()=>{byLabel('2').props.onClick();});
+  const text=JSON.stringify(root.toJSON());
   assert.deepEqual(calls,[0,1]);
-  assert.match(text,/Hiển thị 21–25 \/ 25 bản sao lưu/);
-  assert.equal(pageLabel(),'Trang 2 / 2');
-  assert.match(text,/"21"/);
-  assert.equal(button('Tiếp').props.disabled,true);
+  assert.match(text,/"21"/,'row numbers continue across pages');
+  assert.equal(byLabel('2').props['aria-current'],'page');
+  assert.equal(byLabel('Trang sau').props.disabled,true);
 });

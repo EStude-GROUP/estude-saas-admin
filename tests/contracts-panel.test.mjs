@@ -55,15 +55,16 @@ test("contract list shows summary, rows, delivery state and pages through result
   const { ContractsPanel, calls } = mountPanel(t);
   const renderer = await mount(t, ContractsPanel);
   const shown = text(renderer);
-  for (const expected of ["HD-2026-000001", "Trần Thị Bích", "bich@example.com", "Trường A", "7.990.000", "Gửi lỗi", "Hiệu lực", "Hiển thị 1–20 / 41 hợp đồng"]) {
+  for (const expected of ["HD-2026-000001", "Trần Thị Bích", "bich@example.com", "Trường A", "7.990.000", "Gửi lỗi", "Hiệu lực", "Tổng cộng "]) {
     assert.ok(shown.includes(expected), `missing ${expected}`);
   }
   assert.match(shown, /"3"/, "failed-email count is shown on its card");
-  assert.deepEqual(calls.list[0], { q: "", status: "", email: "", page: 0 });
-  await act(async () => { button(renderer, "Sau").props.onClick(); await settle(); });
+  assert.match(shown, /"Tổng cộng ",\{"type":"strong"[^}]*\},"children":\["41"\]\}," ","hợp đồng"/, "footer shows the total");
+  assert.deepEqual(calls.list[0], { q: "", status: "", email: "", page: 0, pageSize: 20 });
+  await act(async () => { button(renderer, "Trang sau").props.onClick(); await settle(); });
   assert.equal(calls.list.at(-1).page, 1);
   await act(async () => { renderer.root.findByProps({ ariaLabel: "Lọc theo trạng thái hợp đồng" }).props.onValueChange("EXPIRED"); await settle(); });
-  assert.deepEqual(calls.list.at(-1), { q: "", status: "EXPIRED", email: "", page: 0 }, "changing a filter returns to the first page");
+  assert.deepEqual(calls.list.at(-1), { q: "", status: "EXPIRED", email: "", page: 0, pageSize: 20 }, "changing a filter returns to the first page");
   await act(async () => { renderer.root.findByProps({ ariaLabel: "Lọc theo trạng thái email" }).props.onValueChange("FAILED"); await settle(); });
   assert.equal(calls.list.at(-1).email, "FAILED");
 });

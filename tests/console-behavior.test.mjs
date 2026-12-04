@@ -419,7 +419,8 @@ test("refreshing a directory whose last page vanished reloads the last valid pag
     }),
     tenants: async (_query, _status, page) => {
       calls.push(page);
-      return { data: [], total };
+      // One visible row keeps the footer (hidden on empty pages) clickable.
+      return { data: [{ id: `t-${page}`, slug: "school", name: "School", status: "ACTIVE", createdAt: "2026-01-01T00:00:00Z" }], total };
     },
     plans: async () => [],
   });
@@ -427,7 +428,7 @@ test("refreshing a directory whose last page vanished reloads the last valid pag
   await act(async () => button(renderer, "Trường học").props.onClick());
   total = 20;
   await act(async () => {
-    button(renderer, "Sau").props.onClick();
+    renderer.root.findAll((node) => node.type === "button" && node.props["aria-label"] === "Trang sau")[0].props.onClick();
     await settle();
   });
   assert.deepEqual(calls, [0, 1, 0]);

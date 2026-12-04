@@ -251,7 +251,7 @@ export type ContractSummary = {
   emailPending: number;
   emailFailed: number;
 };
-export type ContractQuery = { q: string; status: string; email: string; page: number };
+export type ContractQuery = { q: string; status: string; email: string; page: number; pageSize?: number };
 export const contractPageSize = 20;
 export const contractPdfUrl = (id: string) => `/api/platform/v1/billing/contracts/${encodeURIComponent(id)}/pdf`;
 
@@ -451,13 +451,13 @@ export const platformApi = {
     }
   },
   overview: () => get<Overview>("/overview"),
-  tenants: (q: string, status: string, page: number, sort?: TenantSort) =>
+  tenants: (q: string, status: string, page: number, sort?: TenantSort, pageSize = 20) =>
     request<Tenant[]>(
       `/tenants?${new URLSearchParams({
         q,
         status,
-        limit: "20",
-        offset: String(page * 20),
+        limit: String(pageSize),
+        offset: String(page * pageSize),
         ...(sort ? { sort: sort.key, order: sort.order } : {}),
       })}`,
     ),
@@ -492,8 +492,8 @@ export const platformApi = {
       newPassword,
       confirmNewPassword,
     }),
-  adminDirectory: (q: string, tenantId: string, status: string, page: number) =>
-    get<AdminDirectoryPage>(`/admin-accounts?${new URLSearchParams({ q, tenantId, status, limit: "20", offset: String(page * 20) })}`),
+  adminDirectory: (q: string, tenantId: string, status: string, page: number, pageSize = 20) =>
+    get<AdminDirectoryPage>(`/admin-accounts?${new URLSearchParams({ q, tenantId, status, limit: String(pageSize), offset: String(page * pageSize) })}`),
   createTenantAdmin: (id: string, input: CreateTenantAdminInput) =>
     request<TenantAdminAccount>(`/tenants/${id}/admin-accounts`, "POST", input),
   setTenantAdminStatus: (id: string, userId: string, status: "ACTIVE" | "LOCKED", expectedStatus: string) =>
@@ -506,9 +506,9 @@ export const platformApi = {
   subscription: (id: string) =>
     get<Subscription>(`/tenants/${id}/subscription`),
   usage: (id: string) => get<Usage[]>(`/tenants/${id}/usage?current=true`),
-  billingOrders: (status: string, page: number) =>
-    get<BillingOrder[]>(
-      `/billing/orders?${new URLSearchParams({ status, limit: "20", offset: String(page * 20) })}`,
+  billingOrders: (status: string, page: number, pageSize = 20) =>
+    request<BillingOrder[]>(
+      `/billing/orders?${new URLSearchParams({ status, limit: String(pageSize), offset: String(page * pageSize) })}`,
     ),
   billingRevenue: (query: RevenueQuery) =>
     get<RevenueReport>(
@@ -519,8 +519,8 @@ export const platformApi = {
   contracts: (query: ContractQuery) =>
     request<ContractView[]>(
       `/billing/contracts?${new URLSearchParams({
-        limit: String(contractPageSize),
-        offset: String(query.page * contractPageSize),
+        limit: String(query.pageSize ?? contractPageSize),
+        offset: String(query.page * (query.pageSize ?? contractPageSize)),
         ...(query.q ? { q: query.q } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.email ? { email: query.email } : {}),
@@ -532,8 +532,8 @@ export const platformApi = {
     request<{ queued: boolean }>(`/billing/contracts/${encodeURIComponent(id)}/resend`, "POST"),
   terminateContract: (id: string, reason: string) =>
     request<{ terminated: boolean }>(`/billing/contracts/${encodeURIComponent(id)}/terminate`, "POST", { reason }),
-  backups: (page: number) =>
-    get<BackupReport>(`/backups?${new URLSearchParams({ limit: "20", offset: String(page * 20) })}`),
+  backups: (page: number, pageSize = 20) =>
+    get<BackupReport>(`/backups?${new URLSearchParams({ limit: String(pageSize), offset: String(page * pageSize) })}`),
   billingOrder: (code: number) => get<BillingOrder>(`/billing/orders/${code}`),
   reconcileBillingOrder: (code: number) =>
     request<BillingOrder>(`/billing/orders/${code}/reconcile`, "POST"),

@@ -18,6 +18,18 @@
 .data-table-scroll > table > tbody > tr:not([data-table-loading]) {
   height: var(--table-row-height);
 }
+/* Same as the school frontend: secondary text in tables stays readable. */
+.data-table :is(.text-xs, [class~="text-[11px]"], [class~="text-[12px]"]) {
+  font-size: 13px;
+  line-height: 1.25rem;
+}
+/* As in the school frontend, codes in tables use the UI font. */
+.data-table .font-mono {
+  font-family: inherit;
+}
+[role="dialog"] .data-table-scroll {
+  max-height: min(var(--table-max-height), 50dvh);
+}
 body {
   margin: 0;
   color: #0f172a;

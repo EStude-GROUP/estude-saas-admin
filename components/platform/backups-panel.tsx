@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { platformApi, type BackupEntry, type BackupReport } from "@/lib/platform-api";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@/components/ui/data-table";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableLoadingBarRow } from "@/components/ui/data-table";
+import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 import { Badge, EmptyState, Notice, PanelLoading, dateOnlyText, dateText, errorText, secondaryClass } from "./console-ui";
+
+const pageSizeOptions = [10, 20, 50] as const; // server caps one page at 50
 
 const kindLabel: Record<BackupEntry["kind"], string> = {
   database: "Dữ liệu các trường",
@@ -32,11 +35,10 @@ function problemText(report: BackupReport) {
   return "";
 }
 
-const pageSize = 20;
-
 export function BackupsPanel() {
   const [report, setReport] = useState<BackupReport | null>(null);
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
@@ -46,7 +48,7 @@ export function BackupsPanel() {
     setBusy(true);
     setError("");
     try {
-      const result = await platformApi.backups(page);
+      const result = await platformApi.backups(page, pageSize);
       if (current !== sequence.current) return;
       // Lifecycle may expire old versions while a later page is open.
       if (page > 0 && result.total <= page * pageSize) {
@@ -59,7 +61,7 @@ export function BackupsPanel() {
     } finally {
       if (current === sequence.current) setBusy(false);
     }
-  }, [page]);
+  }, [page, pageSize]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -79,14 +81,9 @@ export function BackupsPanel() {
     <section className="space-y-3">
       {error && <Notice>{error}</Notice>}
       {report?.configured && problemText(report) && <Notice>{problemText(report)}</Notice>}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20" aria-busy={busy}>
+      <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card" aria-busy={busy}>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-3">
-          <h2 className="font-bold">
-            Bản sao lưu ngoài server{" "}
-            {report?.configured && (
-              <span className="ml-2 rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-500">{report.total}</span>
-            )}
-          </h2>
+          <h2 className="font-bold">Bản sao lưu ngoài server</h2>
           <button type="button" className={secondaryClass} disabled={busy} onClick={() => void load()}>
             <RefreshCw size={16} aria-hidden="true" className={busy ? "animate-spin" : ""} /> Làm mới
           </button>
@@ -101,43 +98,6 @@ export function BackupsPanel() {
             ))}
           </dl>
         )}
-        {report?.configured && report.backups.length > 0 && (
-          <TableScrollArea className="table-scroll" aria-label="Danh sách bản sao lưu">
-            <Table className="min-w-[48rem]">
-              <TableHeader className="normal-case tracking-normal">
-                <tr>
-                  <TableHead>#</TableHead>
-                  <TableHead>Thời điểm</TableHead>
-                  <TableHead>Loại</TableHead>
-                  <TableHead className="text-right">Kích thước</TableHead>
-                  <TableHead>Khóa</TableHead>
-                  <TableHead>Giữ đến</TableHead>
-                </tr>
-              </TableHeader>
-              <TableBody>
-                {report.backups.map((b, index) => (
-                  <tr key={`${b.name}-${b.versionId ?? ""}`} className="hover:bg-slate-50/60">
-                    <TableCell className="w-14 text-center text-slate-400">{page * pageSize + index + 1}</TableCell>
-                    <TableCell className="whitespace-nowrap">{dateText(b.createdAt)}</TableCell>
-                    <TableCell>
-                      <span className="block font-semibold">{kindLabel[b.kind]}</span>
-                      {!b.current && <span className="block text-xs text-slate-500">Đã bị ghi đè, bản khóa vẫn còn</span>}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-semibold">{bytesText(b.size)}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {b.retainUntil ? (
-                        <Badge status="ACTIVE" label={b.mode === "COMPLIANCE" ? "Compliance" : "Governance"} />
-                      ) : (
-                        <Badge status="FAILED" label="Không có khóa" />
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-slate-600">{b.retainUntil ? dateOnlyText(b.retainUntil) : "—"}</TableCell>
-                  </tr>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollArea>
-        )}
         {busy && !report && <PanelLoading label="Đang đọc trạng thái sao lưu…" />}
         {report && !report.configured && (
           <EmptyState
@@ -145,34 +105,65 @@ export function BackupsPanel() {
             description="Đặt BACKUP_S3_REGION, BACKUP_S3_BUCKET và khóa IAM chỉ đọc BACKUP_READER_* cho control API để xem trạng thái tại đây."
           />
         )}
-        {report?.configured && !report.backups.length && (
-          <EmptyState title="Chưa có bản sao lưu" description="Bản đầu tiên xuất hiện sau lần chạy kế tiếp của timer sao lưu." />
-        )}
         {report?.configured && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
-            <span>
-              {busy
-                ? "Đang tải…"
-                : report.total
-                  ? `Hiển thị ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, report.total)} / ${report.total} bản sao lưu`
-                  : "0 bản sao lưu"}
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="mr-2 text-xs">
-                Trang {page + 1} / {Math.max(1, Math.ceil(report.total / pageSize))}
-              </span>
-              <button className={secondaryClass} disabled={busy || page === 0} onClick={() => setPage((value) => value - 1)}>
-                Trước
-              </button>
-              <button
-                className={secondaryClass}
-                disabled={busy || (page + 1) * pageSize >= report.total}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                Tiếp
-              </button>
-            </div>
-          </div>
+          <>
+            <TableScrollArea className="min-h-0 shrink" aria-label="Danh sách bản sao lưu">
+              <Table className="min-w-[48rem]">
+                <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
+                  <tr>
+                    <TableHead className="w-14 text-center">#</TableHead>
+                    <TableHead>Thời điểm</TableHead>
+                    <TableHead>Loại</TableHead>
+                    <TableHead className="text-right">Kích thước</TableHead>
+                    <TableHead>Khóa</TableHead>
+                    <TableHead>Giữ đến</TableHead>
+                  </tr>
+                </TableHeader>
+                <TableBody>
+                  {busy ? <TableLoadingBarRow colSpan={6} /> : null}
+                  {!busy && report.backups.length === 0 ? (
+                    <TableEmptyRow colSpan={6} message="Chưa có bản sao lưu. Bản đầu tiên xuất hiện sau lần chạy kế tiếp của timer." />
+                  ) : (
+                    report.backups.map((b, index) => (
+                      <tr key={`${b.name}-${b.versionId ?? ""}`} className="transition hover:bg-slate-50/70">
+                        <TableCell className="text-center text-xs text-slate-400">{page * pageSize + index + 1}</TableCell>
+                        <TableCell className="whitespace-nowrap">{dateText(b.createdAt)}</TableCell>
+                        <TableCell>
+                          <span className="block font-bold text-slate-900">{kindLabel[b.kind]}</span>
+                          {!b.current && <span className="block text-xs text-slate-500">Đã bị ghi đè, bản khóa vẫn còn</span>}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-semibold">{bytesText(b.size)}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {b.retainUntil ? (
+                            <Badge status="ACTIVE" label={b.mode === "COMPLIANCE" ? "Compliance" : "Governance"} />
+                          ) : (
+                            <Badge status="FAILED" label="Không có khóa" />
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-slate-600">{b.retainUntil ? dateOnlyText(b.retainUntil) : "—"}</TableCell>
+                      </tr>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableScrollArea>
+            <DataTableFooter
+              className="shrink-0 bg-white"
+              rowCount={report.backups.length}
+              totalItems={report.total}
+              itemLabel="bản sao lưu"
+              page={page + 1}
+              totalPages={Math.max(1, Math.ceil(report.total / pageSize))}
+              pageSize={pageSize}
+              pageSizeOptions={pageSizeOptions}
+              disabled={busy}
+              onPageChange={(next) => setPage(next - 1)}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(0);
+              }}
+            />
+          </>
         )}
       </div>
     </section>

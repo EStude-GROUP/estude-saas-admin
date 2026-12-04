@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Building2, Clock, ListChecks } from "lucide-react";
 import { platformApi, type Overview, type RevenueReport, type Tenant } from "@/lib/platform-api";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@/components/ui/data-table";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableLoadingBarRow } from "@/components/ui/data-table";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 import { Badge, amount, dateOnlyText, secondaryClass } from "./console-ui";
 
@@ -97,20 +97,16 @@ export function OverviewPanel({ overview, onNavigate, onManage }: { overview: Ov
         </section>
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20">
+      <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-3">
           <h2 className="font-bold">Trường mới gần đây</h2>
           <button type="button" className={secondaryClass} onClick={() => onNavigate("tenants")}>Xem tất cả<ArrowRight size={14} aria-hidden="true" /></button>
         </div>
-        {recent === null ? (
-          <div className="h-32 animate-pulse bg-slate-50" aria-hidden="true" />
-        ) : recent.length === 0 ? (
-          <p className="p-6 text-center text-sm text-slate-500">Chưa có trường nào.</p>
-        ) : (
-          <TableScrollArea aria-label="Trường mới gần đây">
+        <TableScrollArea className="min-h-0 shrink" aria-label="Trường mới gần đây">
             <Table>
-              <TableHeader className="normal-case tracking-normal">
+              <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
                 <tr>
+                  <TableHead className="w-14 text-center">#</TableHead>
                   <TableHead>Trường học</TableHead>
                   <TableHead>Gói dịch vụ</TableHead>
                   <TableHead>Trạng thái</TableHead>
@@ -120,20 +116,22 @@ export function OverviewPanel({ overview, onNavigate, onManage }: { overview: Ov
                 </tr>
               </TableHeader>
               <TableBody>
-                {recent.map((tenant) => (
-                  <tr key={tenant.id} className="hover:bg-slate-50/60">
-                    <TableCell className="font-semibold">{tenant.name}<span className="ml-2 font-mono text-xs font-normal text-slate-500">{tenant.slug}</span></TableCell>
+                {recent === null ? <TableLoadingBarRow colSpan={7} /> : null}
+                {recent !== null && recent.length === 0 ? <TableEmptyRow colSpan={7} message="Chưa có trường nào." /> : null}
+                {(recent ?? []).map((tenant, index) => (
+                  <tr key={tenant.id} className="transition hover:bg-slate-50/70">
+                    <TableCell className="text-center text-xs text-slate-400">{index + 1}</TableCell>
+                    <TableCell className="font-bold text-slate-900">{tenant.name}<span className="ml-2 font-mono text-xs font-semibold text-brand-700">{tenant.slug}</span></TableCell>
                     <TableCell className="whitespace-nowrap">{tenant.planName || "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{tenant.subscriptionStatus ? <Badge status={tenant.subscriptionStatus} /> : <Badge status={tenant.status} />}</TableCell>
-                    <TableCell className="whitespace-nowrap text-slate-600">{tenant.periodEnd ? dateOnlyText(tenant.periodEnd) : "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-slate-600">{dateOnlyText(tenant.createdAt)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-slate-600">{tenant.periodEnd ? dateOnlyText(tenant.periodEnd) : "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-slate-600">{dateOnlyText(tenant.createdAt)}</TableCell>
                     <TableCell><button type="button" className="text-sm font-semibold text-blue-700 hover:underline" onClick={() => onManage(tenant.id)} aria-label={`Quản lý ${tenant.name}`}>Quản lý</button></TableCell>
                   </tr>
                 ))}
               </TableBody>
             </Table>
           </TableScrollArea>
-        )}
       </section>
     </div>
   );

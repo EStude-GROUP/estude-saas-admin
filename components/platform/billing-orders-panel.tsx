@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { platformApi, type BillingOrder, type Plan } from "@/lib/platform-api";
 import { CustomSelect } from "@/components/ui/custom-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@/components/ui/data-table";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableLoadingBarRow } from "@/components/ui/data-table";
+import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
-import { Badge, EmptyState, Notice, amount, dateText, errorText, secondaryClass, PanelLoading } from "./console-ui";
+import { Badge, Notice, amount, dateText, errorText, secondaryClass } from "./console-ui";
 
 const filters = [
   { value: "", label: "Tất cả" },
@@ -22,23 +23,34 @@ const cycleText = { MONTH: "Tháng", YEAR: "Năm" } as const;
 export function BillingOrdersPanel() {
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
   const [orders, setOrders] = useState<BillingOrder[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [selected, setSelected] = useState<BillingOrder | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const sequence = useRef(0);
   const load = useCallback(async () => {
+    const current = ++sequence.current;
     setBusy(true);
     setError("");
     try {
-      setOrders(await platformApi.billingOrders(status, page));
+      const result = await platformApi.billingOrders(status, page, pageSize);
+      if (current !== sequence.current) return;
+      if (page > 0 && result.total <= page * pageSize) {
+        setPage(Math.max(0, Math.ceil(result.total / pageSize) - 1));
+        return;
+      }
+      setOrders(result.data);
+      setTotal(result.total);
     } catch (e) {
-      setError(errorText(e));
+      if (current === sequence.current) setError(errorText(e));
     } finally {
-      setBusy(false);
+      if (current === sequence.current) setBusy(false);
     }
-  }, [status, page]);
+  }, [status, page, pageSize]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -68,7 +80,7 @@ export function BillingOrdersPanel() {
   return (
     <section className="space-y-3">
       {error && <Notice>{error}</Notice>}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20" aria-busy={busy}>
+      <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card" aria-busy={busy}>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-3">
           <h2 className="font-bold">Danh sách đơn thanh toán</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -87,29 +99,43 @@ export function BillingOrdersPanel() {
             </button>
           </div>
         </div>
-        {orders.length > 0 && (
-          <TableScrollArea className="table-scroll" aria-label="Danh sách đơn thanh toán">
-            <Table className="min-w-[56rem]">
-              <TableHeader className="normal-case tracking-normal">
-                <tr>
-                  <TableHead>Mã đơn</TableHead>
-                  <TableHead>Loại</TableHead>
-                  <TableHead>Trường / người mua</TableHead>
-                  <TableHead>Gói</TableHead>
-                  <TableHead className="text-right">Số tiền</TableHead>
-                  <TableHead>Trạng thái</TableHead>
-                  <TableHead>Tạo lúc</TableHead>
-                </tr>
-              </TableHeader>
-              <TableBody>
-                {orders.map((o) => (
-                  <tr key={o.orderCode} className="cursor-pointer hover:bg-slate-50/60" onClick={() => void open(o.orderCode)}>
-                    <TableCell className="whitespace-nowrap">
-                      <span className="rounded-md bg-slate-50 px-2 py-1 font-mono text-xs">{o.orderCode}</span>
-                    </TableCell>
+        <TableScrollArea className="min-h-0 shrink" aria-label="Danh sách đơn thanh toán">
+          <Table className="min-w-[60rem]">
+            <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
+              <tr>
+                <TableHead className="w-14 text-center">#</TableHead>
+                <TableHead>Mã đơn</TableHead>
+                <TableHead>Loại</TableHead>
+                <TableHead>Trường / người mua</TableHead>
+                <TableHead>Gói</TableHead>
+                <TableHead className="text-right">Số tiền</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead>Tạo lúc</TableHead>
+              </tr>
+            </TableHeader>
+            <TableBody>
+              {busy ? <TableLoadingBarRow colSpan={8} /> : null}
+              {!busy && orders.length === 0 ? (
+                <TableEmptyRow colSpan={8} message="Chưa có đơn hàng. Đơn xuất hiện ở đây ngay khi khách bắt đầu thanh toán." />
+              ) : (
+                orders.map((o, index) => (
+                  <tr
+                    key={o.orderCode}
+                    className="cursor-pointer transition hover:bg-slate-50/70 focus-visible:bg-blue-50 focus-visible:outline-none"
+                    tabIndex={0}
+                    onClick={() => void open(o.orderCode)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        void open(o.orderCode);
+                      }
+                    }}
+                  >
+                    <TableCell className="text-center text-xs text-slate-400">{page * pageSize + index + 1}</TableCell>
+                    <TableCell className="whitespace-nowrap"><span className="font-mono text-xs font-semibold text-brand-700">{o.orderCode}</span></TableCell>
                     <TableCell className="whitespace-nowrap">{kindLabel[o.kind]}</TableCell>
                     <TableCell>
-                      <span className="block font-semibold">{o.schoolName ?? o.slug ?? o.contactName ?? "—"}</span>
+                      <span className="block font-bold text-slate-900">{o.schoolName ?? o.slug ?? o.contactName ?? "—"}</span>
                       <span className="block text-xs text-slate-500">{o.contactEmail}</span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
@@ -122,21 +148,28 @@ export function BillingOrdersPanel() {
                       {o.fulfilmentStatus === "FAILED" && <span className="ml-2"><Badge status="FAILED" label="Cần xử lý" /></span>}
                       {o.status === "PAID" && o.kind === "NEW" && o.fulfilmentStatus === "NONE" && !o.slug && <span className="ml-2 text-xs text-blue-700">Chờ khách thiết lập trường</span>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-slate-600">{dateText(o.createdAt)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-slate-600">{dateText(o.createdAt)}</TableCell>
                   </tr>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollArea>
-        )}
-        {!orders.length && (busy ? <PanelLoading label="Đang tải đơn thanh toán…" /> : <EmptyState title="Chưa có đơn hàng" description="Đơn xuất hiện ở đây ngay khi khách bắt đầu thanh toán." />)}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
-          <span>{orders.length ? `Trang ${page + 1} · ${orders.length} đơn` : `Trang ${page + 1}`}</span>
-          <div className="flex gap-2">
-            <button type="button" className={secondaryClass} disabled={page === 0 || busy} onClick={() => setPage((p) => p - 1)}>Trước</button>
-            <button type="button" className={secondaryClass} disabled={orders.length < 20 || busy} onClick={() => setPage((p) => p + 1)}>Sau</button>
-          </div>
-        </div>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TableScrollArea>
+        <DataTableFooter
+          className="shrink-0 bg-white"
+          rowCount={orders.length}
+          totalItems={total}
+          itemLabel="đơn"
+          page={page + 1}
+          totalPages={Math.max(1, Math.ceil(total / pageSize))}
+          pageSize={pageSize}
+          disabled={busy}
+          onPageChange={(next) => setPage(next - 1)}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(0);
+          }}
+        />
       </div>
       {selected && (
         <aside className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm" aria-label={`Chi tiết đơn ${selected.orderCode}`}>

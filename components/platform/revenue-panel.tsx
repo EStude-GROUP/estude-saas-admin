@@ -11,7 +11,7 @@ import {
 } from "@/lib/platform-api";
 import { CustomSelect } from "@/components/ui/custom-select";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@/components/ui/data-table";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader } from "@/components/ui/data-table";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 import { EmptyState, Notice, amount, errorText, secondaryClass, PanelLoading } from "./console-ui";
 
@@ -212,23 +212,24 @@ function Ranked({ rows, label }: { rows: RevenueGroup[]; label?: (value: string)
 function SchoolTable({ rows }: { rows: RevenueGroup[] }) {
   const total = rows.reduce((sum, row) => sum + row.amount, 0);
   return (
-    <TableScrollArea className="mt-3" aria-label="Trường đóng góp nhiều nhất">
+    <TableScrollArea className="mt-3 overflow-hidden rounded-lg border border-slate-200" aria-label="Trường đóng góp nhiều nhất">
       <Table>
-        <TableHeader>
+        <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
           <tr>
-            <TableHead className="w-10">#</TableHead>
+            <TableHead className="w-14 text-center">#</TableHead>
             <TableHead>Trường</TableHead>
             <TableHead className="text-right">Doanh thu</TableHead>
             <TableHead className="text-right">Tỷ trọng</TableHead>
           </tr>
         </TableHeader>
         <TableBody>
+          {rows.length === 0 ? <TableEmptyRow colSpan={4} message="Chưa có doanh thu trong khoảng này." /> : null}
           {rows.map((row, i) => (
-            <tr key={row.label || i}>
-              <TableCell>{i + 1}</TableCell>
-              <TableCell className="max-w-[160px] truncate" title={row.label}>{row.label || "Không rõ"}</TableCell>
+            <tr key={row.label || i} className="transition hover:bg-slate-50/70">
+              <TableCell className="text-center text-xs text-slate-400">{i + 1}</TableCell>
+              <TableCell className="max-w-[160px] truncate font-bold text-slate-900" title={row.label}>{row.label || "Không rõ"}</TableCell>
               <TableCell className="whitespace-nowrap text-right font-semibold">{money(row.amount)}</TableCell>
-              <TableCell className="text-right text-slate-500">{percent(row.amount, total) ?? 0}%</TableCell>
+              <TableCell className="text-right text-xs text-slate-500">{percent(row.amount, total) ?? 0}%</TableCell>
             </tr>
           ))}
         </TableBody>

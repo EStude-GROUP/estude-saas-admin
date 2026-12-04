@@ -150,7 +150,7 @@ test("directory filters by school, account and status and password form binds th
   await act(async () =>
     f.renderer.root.findByType("form").props.onSubmit(event),
   );
-  assert.deepEqual(f.calls.at(-1), ["admin", "school-a", "LOCKED", 0]);
+  assert.deepEqual(f.calls.at(-1), ["admin", "school-a", "LOCKED", 0, 20]);
   await act(async () => button(f.renderer, "Đổi mật khẩu").props.onClick());
   const modal = f.renderer.root.findByType("test-modal");
   assert.equal(modal.findAllByType("select").length, 0);
@@ -296,13 +296,13 @@ test("search debounces, clears all filters, and returns to the first account pag
   });
   await f.change("Trường quản trị", "school-a");
   await f.change("Trạng thái quản trị", "LOCKED");
-  await act(async () => button(f.renderer, "Tiếp").props.onClick());
+  await act(async () => f.renderer.root.findAll((node) => node.type === "button" && node.props["aria-label"] === "Trang sau")[0].props.onClick());
   assert.equal(fCalls.at(-1)[3], 1);
   await f.change("Tìm tài khoản quản trị", "admin.new");
   await act(async () => new Promise((resolve) => setTimeout(resolve, 530)));
-  assert.deepEqual(fCalls.at(-1), ["admin.new", "school-a", "LOCKED", 0]);
+  assert.deepEqual(fCalls.at(-1), ["admin.new", "school-a", "LOCKED", 0, 20]);
   await act(async () => button(f.renderer, "Xóa bộ lọc").props.onClick());
-  assert.deepEqual(fCalls.at(-1), ["", "", "", 0]);
+  assert.deepEqual(fCalls.at(-1), ["", "", "", 0, 20]);
   assert.equal(button(f.renderer, "Cấp tài khoản").props.disabled, true);
 });
 
