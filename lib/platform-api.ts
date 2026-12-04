@@ -70,6 +70,7 @@ export type BackupReport = {
   staleAfterHours: number;
   databaseCount: number;
   totalBytes: number;
+  total: number;
   backups: BackupEntry[];
 };
 export type Overview = {
@@ -531,7 +532,8 @@ export const platformApi = {
     request<{ queued: boolean }>(`/billing/contracts/${encodeURIComponent(id)}/resend`, "POST"),
   terminateContract: (id: string, reason: string) =>
     request<{ terminated: boolean }>(`/billing/contracts/${encodeURIComponent(id)}/terminate`, "POST", { reason }),
-  backups: () => get<BackupReport>("/backups"),
+  backups: (page: number) =>
+    get<BackupReport>(`/backups?${new URLSearchParams({ limit: "20", offset: String(page * 20) })}`),
   billingOrder: (code: number) => get<BillingOrder>(`/billing/orders/${code}`),
   reconcileBillingOrder: (code: number) =>
     request<BillingOrder>(`/billing/orders/${code}/reconcile`, "POST"),
